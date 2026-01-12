@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>点菜小程序</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>美味点菜</h1>
+            <p>选择您喜欢的菜品加入购物车</p>
+        </header>
+
+        <main>
+            <section class="menu-section">
+                <div class="menu-header">
+                    <h2>菜品列表</h2>
+                    <div class="search-container">
+                        <input type="text" id="searchInput" placeholder="搜索菜品..." class="search-input">
+                        <button id="searchBtn" class="search-btn">搜索</button>
+                    </div>
+                </div>
+                
+                <div class="category-nav">
+                    <button class="category-btn active" data-category="all">全部</button>
+                    <button class="category-btn" data-category="肉类">肉类</button>
+                    <button class="category-btn" data-category="蔬菜">蔬菜</button>
+                    <button class="category-btn" data-category="海鲜">海鲜</button>
+                    <button class="category-btn" data-category="蛋类">蛋类</button>
+                    <button class="category-btn" data-category="豆制品">豆制品</button>
+                    <button class="category-btn" data-category="主食">主食</button>
+                    <button class="category-btn" data-category="调味品">调味品</button>
+                </div>
+                
+                <div class="menu-list" id="menuList">
+                    <!-- 菜品将通过JavaScript动态生成 -->
+                </div>
+            </section>
+
+            <section class="cart-section">
+                <div class="cart-header">
+                    <h2>购物车</h2>
+                    <div class="cart-collapsed" id="cartCollapsed">
+                        <button class="order-btn-collapsed" id="placeOrderCollapsed">去下单</button>
+                    </div>
+                    <button class="toggle-btn" id="toggleCart">
+                        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
+                            <path d="M8 12L2 6h12L8 12z"/>
+                        </svg>
+                    </button>
+                </div>
+                <div class="cart-content" id="cartContent">
+                    <div class="resize-handle" id="resizeHandle"></div>
+                    <div class="cart-items" id="cartItems">
+                        <!-- 购物车内容将通过JavaScript动态生成 -->
+                    </div>
+                    <div class="cart-actions">
+                        <button class="order-btn" id="placeOrder">去下单</button>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>
