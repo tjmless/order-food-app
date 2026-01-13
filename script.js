@@ -36,15 +36,30 @@ class OrderApp {
     }
 
     init() {
+        this.loadCart();
         this.currentCategory = 'all';
         this.searchQuery = '';
         this.renderMenu();
         this.renderCart();
         this.bindEvents();
+        return this;
+    }
+
+    loadCart() {
+        const savedCart = localStorage.getItem('cart');
+        if (savedCart) {
+            this.cart = JSON.parse(savedCart);
+        }
+    }
+
+    saveCart() {
+        localStorage.setItem('cart', JSON.stringify(this.cart));
     }
 
     renderMenu() {
         const menuList = document.getElementById('menuList');
+        if (!menuList) return; // 如果元素不存在，直接返回
+        
         menuList.innerHTML = '';
 
         const filteredItems = this.getFilteredItems();
@@ -94,13 +109,16 @@ class OrderApp {
         const placeOrderBtn = document.getElementById('placeOrder');
         const placeOrderCollapsedBtn = document.getElementById('placeOrderCollapsed');
 
-        if (this.cart.length === 0) {
-            cartItems.innerHTML = '<div class="empty-cart">购物车为空，请选择菜品</div>';
-            // 不再禁用按钮，而是在placeOrder方法中处理空购物车的情况
-            return;
-        }
+        if (!cartItems) return;
 
         cartItems.innerHTML = '';
+
+        if (this.cart.length === 0) {
+            cartItems.innerHTML = '<div class="empty-cart">购物车为空，请选择菜品</div>';
+            if (placeOrderBtn) placeOrderBtn.disabled = true;
+            if (placeOrderCollapsedBtn) placeOrderCollapsedBtn.disabled = true;
+            return;
+        }
 
         this.cart.forEach(item => {
             const cartItem = document.createElement('div');
@@ -118,6 +136,17 @@ class OrderApp {
             `;
             cartItems.appendChild(cartItem);
         });
+
+        if (placeOrderBtn) placeOrderBtn.disabled = false;
+        if (placeOrderCollapsedBtn) placeOrderCollapsedBtn.disabled = false;
+
+        // 更新组合页面的可用菜品（如果在组合页面）
+        if (window.location.pathname.includes('combination.html')) {
+            const combinationApp = window.combinationApp;
+            if (combinationApp) {
+                combinationApp.renderAvailableItems();
+            }
+        }
     }
 
     addToCart(itemId) {
@@ -135,12 +164,14 @@ class OrderApp {
             });
         }
 
+        this.saveCart();
         this.renderCart();
         this.showNotification(`${menuItem.name} 已添加到购物车`);
     }
 
     removeFromCart(itemId) {
         this.cart = this.cart.filter(item => item.id !== itemId);
+        this.saveCart();
         this.renderCart();
         this.showNotification('菜品已从购物车移除');
     }
@@ -153,9 +184,11 @@ class OrderApp {
         
         if (item.quantity <= 0) {
             this.removeFromCart(itemId);
-        } else {
-            this.renderCart();
+            return;
         }
+
+        this.saveCart();
+        this.renderCart();
     }
 
 
@@ -166,13 +199,289 @@ class OrderApp {
             return;
         }
 
+        const savedCombinations = localStorage.getItem('combinations');
+        const combinations = savedCombinations ? JSON.parse(savedCombinations) : [];
+
+        if (combinations.length > 0) {
+            this.showCombinationSelectionModal(combinations);
+        } else {
+            this.processOrder();
+        }
+    }
+
+    showCombinationSelectionModal(combinations) {
+        const modalOverlay = document.createElement('div');
+        modalOverlay.style.cssText = `
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.5);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 2000;
+            animation: fadeIn 0.3s ease;
+        `;
+
+        const modalContent = document.createElement('div');
+        modalContent.style.cssText = `
+            background: white;
+            padding: 30px;
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+            max-width: 600px;
+            width: 90%;
+            max-height: 80vh;
+            overflow-y: auto;
+        `;
+
+        const titleDiv = document.createElement('div');
+        titleDiv.style.cssText = `
+            margin-bottom: 20px;
+            color: #2d3748;
+            font-size: 1.2rem;
+            font-weight: 600;
+            text-align: center;
+        `;
+        titleDiv.textContent = '选择组合方式';
+
+        const descriptionDiv = document.createElement('div');
+        descriptionDiv.style.cssText = `
+            margin-bottom: 25px;
+            color: #4a5568;
+            font-size: 1rem;
+            line-height: 1.6;
+            text-align: center;
+        `;
+        descriptionDiv.textContent = '您已有保存的组合，请选择如何处理新添加的菜品：';
+
+        const optionsContainer = document.createElement('div');
+        optionsContainer.style.cssText = `
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            margin-bottom: 20px;
+        `;
+
+        const createNewBtn = document.createElement('button');
+        createNewBtn.style.cssText = `
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 15px 20px;
+            border-radius: 10px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-align: left;
+        `;
+        createNewBtn.innerHTML = `
+            <div style="font-size: 1.1rem; margin-bottom: 5px;">✨ 创建新组合</div>
+            <div style="font-size: 0.9rem; opacity: 0.9;">将新菜品创建为一个新的组合</div>
+        `;
+        createNewBtn.addEventListener('click', () => {
+            document.body.removeChild(modalOverlay);
+            this.processOrder();
+        });
+
+        const addToExistingBtn = document.createElement('button');
+        addToExistingBtn.style.cssText = `
+            background: linear-gradient(135deg, #48bb78 0%, #38a169 100%);
+            color: white;
+            border: none;
+            padding: 15px 20px;
+            border-radius: 10px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-align: left;
+        `;
+        addToExistingBtn.innerHTML = `
+            <div style="font-size: 1.1rem; margin-bottom: 5px;">➕ 添加到现有组合</div>
+            <div style="font-size: 0.9rem; opacity: 0.9;">将新菜品添加到已有的组合中</div>
+        `;
+        addToExistingBtn.addEventListener('click', () => {
+            document.body.removeChild(modalOverlay);
+            this.showExistingCombinationsModal(combinations);
+        });
+
+        const cancelBtn = document.createElement('button');
+        cancelBtn.style.cssText = `
+            background: #e2e8f0;
+            color: #4a5568;
+            border: none;
+            padding: 12px 20px;
+            border-radius: 10px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        `;
+        cancelBtn.textContent = '取消';
+        cancelBtn.addEventListener('click', () => {
+            document.body.removeChild(modalOverlay);
+        });
+
+        optionsContainer.appendChild(createNewBtn);
+        optionsContainer.appendChild(addToExistingBtn);
+
+        modalContent.appendChild(titleDiv);
+        modalContent.appendChild(descriptionDiv);
+        modalContent.appendChild(optionsContainer);
+        modalContent.appendChild(cancelBtn);
+        modalOverlay.appendChild(modalContent);
+
+        modalOverlay.addEventListener('click', (e) => {
+            if (e.target === modalOverlay) {
+                document.body.removeChild(modalOverlay);
+            }
+        });
+
+        document.body.appendChild(modalOverlay);
+    }
+
+    showExistingCombinationsModal(combinations) {
+        const modalOverlay = document.createElement('div');
+        modalOverlay.style.cssText = `
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.5);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 2000;
+            animation: fadeIn 0.3s ease;
+        `;
+
+        const modalContent = document.createElement('div');
+        modalContent.style.cssText = `
+            background: white;
+            padding: 30px;
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+            max-width: 600px;
+            width: 90%;
+            max-height: 80vh;
+            overflow-y: auto;
+        `;
+
+        const titleDiv = document.createElement('div');
+        titleDiv.style.cssText = `
+            margin-bottom: 20px;
+            color: #2d3748;
+            font-size: 1.2rem;
+            font-weight: 600;
+            text-align: center;
+        `;
+        titleDiv.textContent = '选择要添加的组合';
+
+        const combinationsContainer = document.createElement('div');
+        combinationsContainer.style.cssText = `
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            margin-bottom: 20px;
+        `;
+
+        combinations.forEach((combo, index) => {
+            const comboBtn = document.createElement('button');
+            comboBtn.style.cssText = `
+                background: #f7fafc;
+                border: 2px solid #e2e8f0;
+                padding: 15px 20px;
+                border-radius: 10px;
+                font-size: 1rem;
+                cursor: pointer;
+                transition: all 0.3s ease;
+                text-align: left;
+            `;
+            comboBtn.innerHTML = `
+                <div style="font-weight: 600; margin-bottom: 5px; color: #2d3748;">${combo.name}</div>
+                <div style="font-size: 0.9rem; color: #718096;">${combo.items.map(item => item.name).join(' + ')}</div>
+            `;
+            comboBtn.addEventListener('mouseenter', () => {
+                comboBtn.style.background = '#edf2f7';
+                comboBtn.style.borderColor = '#667eea';
+            });
+            comboBtn.addEventListener('mouseleave', () => {
+                comboBtn.style.background = '#f7fafc';
+                comboBtn.style.borderColor = '#e2e8f0';
+            });
+            comboBtn.addEventListener('click', () => {
+                this.addToCombination(index);
+                document.body.removeChild(modalOverlay);
+            });
+            combinationsContainer.appendChild(comboBtn);
+        });
+
+        const cancelBtn = document.createElement('button');
+        cancelBtn.style.cssText = `
+            background: #e2e8f0;
+            color: #4a5568;
+            border: none;
+            padding: 12px 20px;
+            border-radius: 10px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            width: 100%;
+        `;
+        cancelBtn.textContent = '取消';
+        cancelBtn.addEventListener('click', () => {
+            document.body.removeChild(modalOverlay);
+        });
+
+        modalContent.appendChild(titleDiv);
+        modalContent.appendChild(combinationsContainer);
+        modalContent.appendChild(cancelBtn);
+        modalOverlay.appendChild(modalContent);
+
+        modalOverlay.addEventListener('click', (e) => {
+            if (e.target === modalOverlay) {
+                document.body.removeChild(modalOverlay);
+            }
+        });
+
+        document.body.appendChild(modalOverlay);
+    }
+
+    addToCombination(comboIndex) {
+        const savedCombinations = localStorage.getItem('combinations');
+        const combinations = savedCombinations ? JSON.parse(savedCombinations) : [];
+
+        if (combinations[comboIndex]) {
+            const newItems = this.cart.map(item => ({
+                id: item.id,
+                name: item.name,
+                image: item.image,
+                category: item.category
+            }));
+
+            combinations[comboIndex].items = [...combinations[comboIndex].items, ...newItems];
+            localStorage.setItem('combinations', JSON.stringify(combinations));
+
+            this.showNotification(`已成功添加到组合：${combinations[comboIndex].name}`);
+        }
+
+        this.cart = [];
+        this.renderCart();
+    }
+
+    processOrder() {
         const orderDetails = this.cart.map(item => 
             `${item.name} × ${item.quantity}`
         ).join('\n');
 
         const message = `恭喜下单成功咯，请复制以下信息发送给最爱你的人：\n\n${orderDetails}`;
         
-        // 创建自定义弹窗
         this.showOrderSuccessModal(message, orderDetails);
         
         this.cart = [];
@@ -393,29 +702,48 @@ class OrderApp {
         this.setupResizeHandle();
         
         // 搜索框回车事件
-        document.getElementById('searchInput').addEventListener('keypress', (e) => {
-            if (e.key === 'Enter') {
-                this.handleSearch();
-            }
-        });
-        
-        // 搜索框输入事件（实时搜索）
-        document.getElementById('searchInput').addEventListener('input', (e) => {
-            this.searchQuery = e.target.value;
-            this.renderMenu();
-        });
+        const searchInput = document.getElementById('searchInput');
+        if (searchInput) {
+            searchInput.addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') {
+                    this.handleSearch();
+                }
+            });
+            
+            // 搜索框输入事件（实时搜索）
+            searchInput.addEventListener('input', (e) => {
+                this.searchQuery = e.target.value;
+                this.renderMenu();
+            });
+        }
 
-        document.getElementById('placeOrder').addEventListener('click', () => {
-            this.placeOrder();
-        });
+        const placeOrderBtn = document.getElementById('placeOrder');
+        if (placeOrderBtn) {
+            placeOrderBtn.addEventListener('click', () => {
+                this.placeOrder();
+            });
+        }
 
-        document.getElementById('placeOrderCollapsed').addEventListener('click', () => {
-            this.placeOrder();
-        });
+        const placeOrderCollapsedBtn = document.getElementById('placeOrderCollapsed');
+        if (placeOrderCollapsedBtn) {
+            placeOrderCollapsedBtn.addEventListener('click', () => {
+                this.placeOrder();
+            });
+        }
 
-        document.getElementById('toggleCart').addEventListener('click', () => {
-            this.toggleCart();
-        });
+        const toggleCartBtn = document.getElementById('toggleCart');
+        if (toggleCartBtn) {
+            toggleCartBtn.addEventListener('click', () => {
+                this.toggleCart();
+            });
+        }
+
+        const goToCombinationBtn = document.getElementById('goToCombinationBtn');
+        if (goToCombinationBtn) {
+            goToCombinationBtn.addEventListener('click', () => {
+                this.goToCombination();
+            });
+        }
 
         document.addEventListener('keydown', (e) => {
             if (e.key === 'Escape') {
@@ -425,6 +753,10 @@ class OrderApp {
                 });
             }
         });
+    }
+
+    goToCombination() {
+        window.location.href = 'combination.html';
     }
 
     toggleCart() {
@@ -556,6 +888,364 @@ class OrderApp {
     }
 }
 
+class CombinationApp {
+    constructor(orderApp) {
+        this.orderApp = orderApp;
+        this.selectedItems = [];
+        this.combinations = [];
+        this.stapleFoods = [];
+        this.selectedMethod = null;
+        this.connections = [];
+        this.init();
+    }
+
+    init() {
+        this.loadCombinations();
+        this.renderAvailableItems();
+        this.renderCombinations();
+        this.renderStapleFoods();
+        this.bindEvents();
+    }
+
+    renderAvailableItems() {
+        const availableItems = document.getElementById('availableItems');
+        if (!availableItems) return;
+
+        const cartItems = this.orderApp.cart.map(item => ({
+            id: item.id,
+            name: item.name,
+            image: item.image,
+            category: item.category
+        }));
+
+        const nonStapleItems = cartItems.filter(item => item.category !== '主食');
+
+        availableItems.innerHTML = '';
+
+        if (nonStapleItems.length === 0) {
+            availableItems.innerHTML = '<div class="no-items">暂无可用菜品</div>';
+            return;
+        }
+
+        nonStapleItems.forEach(item => {
+            const itemCard = document.createElement('div');
+            itemCard.className = 'item-card';
+            itemCard.dataset.id = item.id;
+            itemCard.innerHTML = `
+                <div class="item-icon">${item.image}</div>
+                <div class="item-name">${item.name}</div>
+            `;
+            availableItems.appendChild(itemCard);
+        });
+
+        this.renderStapleFoods();
+    }
+
+    loadCombinations() {
+        const savedCombinations = localStorage.getItem('combinations');
+        if (savedCombinations) {
+            this.combinations = JSON.parse(savedCombinations);
+        }
+        
+        const savedStapleFoods = localStorage.getItem('stapleFoods');
+        if (savedStapleFoods) {
+            this.stapleFoods = JSON.parse(savedStapleFoods);
+        }
+    }
+
+    renderCombinations() {
+        const combinationsList = document.getElementById('combinationsList');
+        if (!combinationsList) return;
+        
+        combinationsList.innerHTML = '';
+        
+        if (this.combinations.length === 0) {
+            combinationsList.innerHTML = '<div class="no-items">暂无组合菜品</div>';
+            return;
+        }
+        
+        this.combinations.forEach((combo, index) => {
+            const comboItem = document.createElement('div');
+            comboItem.className = 'combination-item';
+            comboItem.innerHTML = `
+                <div>
+                    <div class="combination-name">${combo.name}</div>
+                    <div class="combination-details">${combo.items.map(item => item.name).join(' + ')}</div>
+                </div>
+                <button class="delete-btn" data-index="${index}">删除</button>
+            `;
+            combinationsList.appendChild(comboItem);
+        });
+    }
+
+    renderStapleFoods() {
+        const stapleFoodsContainer = document.getElementById('stapleFoods');
+        if (!stapleFoodsContainer) return;
+        
+        const stapleItems = this.orderApp.cart.filter(item => item.category === '主食');
+        
+        if (stapleItems.length === 0) {
+            stapleFoodsContainer.innerHTML = '';
+            return;
+        }
+        
+        stapleFoodsContainer.innerHTML = `
+            <h4>主食</h4>
+            <div class="staple-foods-list">
+                ${stapleItems.map(item => `
+                    <div class="staple-food-item">
+                        <span class="food-name">${item.name}</span>
+                        <span class="food-icon">${item.image}</span>
+                    </div>
+                `).join('')}
+            </div>
+        `;
+    }
+
+    bindEvents() {
+        const availableItems = document.getElementById('availableItems');
+        const backToMenu = document.getElementById('backToMenu');
+        const selectedItems = document.getElementById('selectedItems');
+        const combineBtn = document.getElementById('combineBtn');
+        const clearBtn = document.getElementById('clearBtn');
+        const methodBtns = document.querySelectorAll('.method-btn');
+        const combinationsList = document.getElementById('combinationsList');
+
+        if (backToMenu) {
+            backToMenu.addEventListener('click', () => {
+                this.backToMenu();
+            });
+        }
+
+        if (availableItems) {
+            availableItems.addEventListener('click', (e) => {
+                const itemCard = e.target.closest('.item-card');
+                if (itemCard) {
+                    this.handleItemClick(itemCard);
+                }
+            });
+        }
+
+        if (selectedItems) {
+            selectedItems.addEventListener('click', (e) => {
+                const selectedItem = e.target.closest('.selected-item');
+                if (selectedItem) {
+                    this.handleSelectedItemClick(selectedItem);
+                }
+            });
+        }
+
+        if (combineBtn) {
+            combineBtn.addEventListener('click', () => {
+                this.combineItems();
+            });
+        }
+
+        if (clearBtn) {
+            clearBtn.addEventListener('click', () => {
+                this.clearSelection();
+            });
+        }
+
+        methodBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                this.selectMethod(btn);
+            });
+        });
+
+        if (combinationsList) {
+            combinationsList.addEventListener('click', (e) => {
+                const deleteBtn = e.target.closest('.delete-btn');
+                if (deleteBtn) {
+                    const index = parseInt(deleteBtn.dataset.index);
+                    this.deleteCombination(index);
+                }
+            });
+        }
+    }
+
+    handleItemClick(itemCard) {
+        const itemId = parseInt(itemCard.dataset.id);
+        const item = this.orderApp.cart.find(i => i.id === itemId);
+        
+        if (!item) return;
+        
+        if (this.selectedItems.find(i => i.id === itemId)) {
+            return;
+        }
+        
+        this.selectedItems.push({
+            id: item.id,
+            name: item.name,
+            image: item.image,
+            category: item.category
+        });
+        this.renderSelectedItems();
+        this.updateConnections();
+        
+        // 支持单个菜品组合，选择至少一个菜品就显示做法
+        if (this.selectedItems.length >= 1) {
+            this.showCookingMethods();
+        }
+    }
+
+    handleSelectedItemClick(selectedItem) {
+        const itemId = parseInt(selectedItem.dataset.id);
+        this.selectedItems = this.selectedItems.filter(i => i.id !== itemId);
+        this.renderSelectedItems();
+        this.updateConnections();
+        
+        // 没有选中菜品时隐藏做法
+        if (this.selectedItems.length < 1) {
+            this.hideCookingMethods();
+        }
+    }
+
+    renderSelectedItems() {
+        const selectedItemsContainer = document.getElementById('selectedItems');
+        if (!selectedItemsContainer) return;
+        
+        selectedItemsContainer.innerHTML = '';
+        
+        this.selectedItems.forEach(item => {
+            const selectedItem = document.createElement('div');
+            selectedItem.className = 'selected-item';
+            selectedItem.dataset.id = item.id;
+            selectedItem.innerHTML = `
+                <div class="item-icon">${item.image}</div>
+                <div class="item-name">${item.name}</div>
+            `;
+            selectedItemsContainer.appendChild(selectedItem);
+        });
+    }
+
+    updateConnections() {
+        const connectionLines = document.getElementById('connectionLines');
+        if (!connectionLines) return;
+        
+        connectionLines.innerHTML = '';
+        
+        if (this.selectedItems.length < 2) return;
+        
+        const selectedElements = document.querySelectorAll('.selected-item');
+        
+        for (let i = 0; i < selectedElements.length - 1; i++) {
+            const fromElement = selectedElements[i];
+            const toElement = selectedElements[i + 1];
+            
+            const fromRect = fromElement.getBoundingClientRect();
+            const toRect = toElement.getBoundingClientRect();
+            const canvasRect = document.getElementById('combinationCanvas').getBoundingClientRect();
+            
+            const x1 = fromRect.right - canvasRect.left;
+            const y1 = fromRect.top + fromRect.height / 2 - canvasRect.top;
+            const x2 = toRect.left - canvasRect.left;
+            const y2 = toRect.top + toRect.height / 2 - canvasRect.top;
+            
+            const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+            line.setAttribute('x1', x1);
+            line.setAttribute('y1', y1);
+            line.setAttribute('x2', x2);
+            line.setAttribute('y2', y2);
+            line.setAttribute('class', 'connection-line');
+            connectionLines.appendChild(line);
+        }
+    }
+
+    showCookingMethods() {
+        const cookingMethods = document.getElementById('cookingMethods');
+        if (cookingMethods) {
+            cookingMethods.classList.add('show');
+        }
+    }
+
+    hideCookingMethods() {
+        const cookingMethods = document.getElementById('cookingMethods');
+        if (cookingMethods) {
+            cookingMethods.classList.remove('show');
+        }
+        this.selectedMethod = null;
+        this.clearMethodSelection();
+    }
+
+    selectMethod(methodBtn) {
+        this.clearMethodSelection();
+        this.selectedMethod = methodBtn.dataset.method;
+        methodBtn.classList.add('selected');
+    }
+
+    clearMethodSelection() {
+        const methodBtns = document.querySelectorAll('.method-btn');
+        methodBtns.forEach(btn => btn.classList.remove('selected'));
+    }
+
+    combineItems() {
+        if (this.selectedItems.length < 1) {
+            alert('请至少选择一个菜品进行组合');
+            return;
+        }
+        
+        if (!this.selectedMethod) {
+            alert('请选择做法');
+            return;
+        }
+        
+        const comboName = this.generateComboName();
+        
+        const combination = {
+            id: Date.now(),
+            name: comboName,
+            items: [...this.selectedItems],
+            method: this.selectedMethod
+        };
+        
+        this.combinations.push(combination);
+        this.saveData();
+        this.renderCombinations();
+        this.clearSelection();
+        
+        this.showNotification(`成功创建组合：${comboName}`);
+    }
+
+    generateComboName() {
+        const itemNames = this.selectedItems.map(item => item.name);
+        return `${this.selectedMethod}${itemNames.join('')}`;
+    }
+
+    clearSelection() {
+        this.selectedItems = [];
+        this.selectedMethod = null;
+        this.renderSelectedItems();
+        this.updateConnections();
+        this.hideCookingMethods();
+        this.clearMethodSelection();
+    }
+
+    deleteCombination(index) {
+        if (confirm('确定要删除这个组合吗？')) {
+            this.combinations.splice(index, 1);
+            this.saveData();
+            this.renderCombinations();
+        }
+    }
+
+    backToMenu() {
+        // 使用相对路径确保在不同服务器环境下都能正确跳转
+        window.location.href = './index.html';
+    }
+
+    saveData() {
+        localStorage.setItem('combinations', JSON.stringify(this.combinations));
+    }
+}
+
 document.addEventListener('DOMContentLoaded', () => {
-    new OrderApp();
+    const orderApp = new OrderApp();
+    
+    const pathname = window.location.pathname;
+    const isCombinationPage = pathname.includes('combination.html') || pathname.endsWith('combination');
+    
+    if (isCombinationPage) {
+        window.combinationApp = new CombinationApp(orderApp);
+    }
 });

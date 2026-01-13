@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>菜品组合</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>菜品组合</h1>
+            <p>自由组合您喜欢的菜品</p>
+        </header>
+
+        <main>
+            <section class="combination-workspace">
+                <div class="workspace-header">
+                    <button class="back-btn" id="backToMenu">
+                        <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor">
+                            <path d="M12.5 5L7.5 10l5 5"/>
+                        </svg>
+                        返回点菜
+                    </button>
+                    <h2>组合工作区</h2>
+                </div>
+
+                <div class="workspace-content">
+                    <div class="available-items">
+                        <h3>可用菜品</h3>
+                        <div class="items-grid" id="availableItems">
+                            <!-- 可用菜品将通过JavaScript动态生成 -->
+                        </div>
+                    </div>
+
+                    <div class="combination-area">
+                        <div class="combination-canvas" id="combinationCanvas">
+                            <svg class="connection-lines" id="connectionLines">
+                                <!-- 连接线将通过SVG绘制 -->
+                            </svg>
+                            <div class="selected-items" id="selectedItems">
+                                <!-- 选中的菜品将显示在这里 -->
+                            </div>
+                        </div>
+
+                        <div class="cooking-methods" id="cookingMethods">
+                            <h3>选择做法</h3>
+                            <div class="methods-grid" id="methodsGrid">
+                                <button class="method-btn" data-method="红烧">红烧</button>
+                                <button class="method-btn" data-method="清蒸">清蒸</button>
+                                <button class="method-btn" data-method="油爆">油爆</button>
+                                <button class="method-btn" data-method="炖煮">炖煮</button>
+                                <button class="method-btn" data-method="烤制">烤制</button>
+                                <button class="method-btn" data-method="干炒">干炒</button>
+                            </div>
+                        </div>
+
+                        <div class="combination-actions">
+                            <button class="combine-btn" id="combineBtn">组合菜品</button>
+                            <button class="clear-btn" id="clearBtn">清除选择</button>
+                        </div>
+                    </div>
+
+                    <div class="combinations-list">
+                        <h3>已组合菜品</h3>
+                        <div class="combinations-container" id="combinationsList">
+                            <!-- 已组合的菜品将通过JavaScript动态生成 -->
+                        </div>
+                        <div class="staple-foods" id="stapleFoods">
+                            <!-- 主食将单独显示在这里 -->
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>
