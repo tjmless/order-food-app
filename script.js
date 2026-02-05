@@ -193,14 +193,21 @@ class OrderApp {
 
 
 
-    placeOrder() {
+    async placeOrder() {
         if (this.cart.length === 0) {
             this.showNotification('购物车为空，请先选择菜品');
             return;
         }
 
-        const savedCombinations = localStorage.getItem('combinations');
-        const combinations = savedCombinations ? JSON.parse(savedCombinations) : [];
+        let combinations = [];
+        try {
+            const response = await fetch('http://localhost:3000/api/combinations');
+            if (response.ok) {
+                combinations = await response.json();
+            }
+        } catch (error) {
+            console.log('Error loading combinations:', error);
+        }
 
         if (combinations.length > 0) {
             this.showCombinationSelectionModal(combinations);
@@ -453,29 +460,51 @@ class OrderApp {
         document.body.appendChild(modalOverlay);
     }
 
-    addToCombination(comboIndex) {
-        const savedCombinations = localStorage.getItem('combinations');
-        const combinations = savedCombinations ? JSON.parse(savedCombinations) : [];
+    async addToCombination(comboIndex) {
+        try {
+            const response = await fetch('http://localhost:3000/api/combinations');
+            if (!response.ok) {
+                alert('获取组合数据失败');
+                return;
+            }
+            
+            const combinations = await response.json();
+            
+            if (combinations[comboIndex]) {
+                const newItems = this.cart.map(item => ({
+                    id: item.id,
+                    name: item.name,
+                    image: item.image,
+                    category: item.category
+                }));
 
-        if (combinations[comboIndex]) {
-            const newItems = this.cart.map(item => ({
-                id: item.id,
-                name: item.name,
-                image: item.image,
-                category: item.category
-            }));
+                const updatedCombination = {
+                    ...combinations[comboIndex],
+                    items: [...combinations[comboIndex].items, ...newItems]
+                };
 
-            combinations[comboIndex].items = [...combinations[comboIndex].items, ...newItems];
-            localStorage.setItem('combinations', JSON.stringify(combinations));
+                const updateResponse = await fetch(`http://localhost:3000/api/combinations/${updatedCombination.id}`, {
+                    method: 'PUT',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(updatedCombination)
+                });
 
-            this.showNotification(`已成功添加到组合：${combinations[comboIndex].name}`);
+                if (updateResponse.ok) {
+                    this.showNotification(`已成功添加到组合：${updatedCombination.name}`);
+                    this.processOrder();
+                } else {
+                    alert('更新组合失败');
+                }
+            }
+        } catch (error) {
+            console.log('Error adding to combination:', error);
+            alert('添加到组合失败，请检查服务器连接');
         }
-
-        this.cart = [];
-        this.renderCart();
     }
 
-    processOrder() {
+    async processOrder() {
         const orderDetails = this.cart.map(item => 
             `${item.name} × ${item.quantity}`
         ).join('\n');
@@ -483,6 +512,32 @@ class OrderApp {
         const message = `恭喜下单成功咯，请复制以下信息发送给最爱你的人：\n\n${orderDetails}`;
         
         this.showOrderSuccessModal(message, orderDetails);
+        
+        try {
+            console.log('开始发送邮件...');
+            console.log('订单详情:', orderDetails);
+            const response = await fetch('http://localhost:3000/api/send-order-email', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({ orderDetails })
+            });
+            
+            console.log('API响应状态:', response.status);
+            const result = await response.json();
+            console.log('API响应结果:', result);
+            
+            if (response.ok) {
+                this.showNotification('邮件已发送到 2013491816@qq.com');
+            } else {
+                console.log('邮件发送失败');
+                alert('邮件发送失败: ' + (result.error || '未知错误'));
+            }
+        } catch (error) {
+            console.log('Error sending email:', error);
+            alert('邮件发送出错: ' + error.message);
+        }
         
         this.cart = [];
         this.renderCart();
@@ -896,15 +951,46 @@ class CombinationApp {
         this.stapleFoods = [];
         this.selectedMethod = null;
         this.connections = [];
+        this.ws = null;
         this.init();
     }
 
-    init() {
-        this.loadCombinations();
+    async init() {
+        this.initWebSocket();
+        await this.loadCombinations();
         this.renderAvailableItems();
         this.renderCombinations();
         this.renderStapleFoods();
         this.bindEvents();
+    }
+
+    initWebSocket() {
+        try {
+            this.ws = new WebSocket('ws://localhost:8080');
+            
+            this.ws.onopen = () => {
+                console.log('WebSocket connected');
+            };
+            
+            this.ws.onmessage = (event) => {
+                const message = JSON.parse(event.data);
+                if (message.type === 'combinations_update') {
+                    this.combinations = message.data;
+                    this.renderCombinations();
+                }
+            };
+            
+            this.ws.onerror = (error) => {
+                console.log('WebSocket error:', error);
+            };
+            
+            this.ws.onclose = () => {
+                console.log('WebSocket disconnected');
+                setTimeout(() => this.initWebSocket(), 3000);
+            };
+        } catch (error) {
+            console.log('WebSocket initialization failed:', error);
+        }
     }
 
     renderAvailableItems() {
@@ -941,10 +1027,16 @@ class CombinationApp {
         this.renderStapleFoods();
     }
 
-    loadCombinations() {
-        const savedCombinations = localStorage.getItem('combinations');
-        if (savedCombinations) {
-            this.combinations = JSON.parse(savedCombinations);
+    async loadCombinations() {
+        try {
+            const response = await fetch('http://localhost:3000/api/combinations');
+            if (response.ok) {
+                this.combinations = await response.json();
+            } else {
+                console.log('Failed to load combinations from server');
+            }
+        } catch (error) {
+            console.log('Error loading combinations:', error);
         }
         
         const savedStapleFoods = localStorage.getItem('stapleFoods');
@@ -1179,7 +1271,7 @@ class CombinationApp {
         methodBtns.forEach(btn => btn.classList.remove('selected'));
     }
 
-    combineItems() {
+    async combineItems() {
         if (this.selectedItems.length < 1) {
             alert('请至少选择一个菜品进行组合');
             return;
@@ -1193,18 +1285,31 @@ class CombinationApp {
         const comboName = this.generateComboName();
         
         const combination = {
-            id: Date.now(),
             name: comboName,
             items: [...this.selectedItems],
             method: this.selectedMethod
         };
         
-        this.combinations.push(combination);
-        this.saveData();
-        this.renderCombinations();
-        this.clearSelection();
+        try {
+            const response = await fetch('http://localhost:3000/api/combinations', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify(combination)
+            });
+            
+            if (response.ok) {
+                this.orderApp.showNotification(`成功创建组合：${comboName}`);
+            } else {
+                alert('创建组合失败');
+            }
+        } catch (error) {
+            console.log('Error creating combination:', error);
+            alert('创建组合失败，请检查服务器连接');
+        }
         
-        this.showNotification(`成功创建组合：${comboName}`);
+        this.clearSelection();
     }
 
     generateComboName() {
@@ -1221,21 +1326,27 @@ class CombinationApp {
         this.clearMethodSelection();
     }
 
-    deleteCombination(index) {
+    async deleteCombination(index) {
         if (confirm('确定要删除这个组合吗？')) {
-            this.combinations.splice(index, 1);
-            this.saveData();
-            this.renderCombinations();
+            try {
+                const combinationId = this.combinations[index].id;
+                const response = await fetch(`http://localhost:3000/api/combinations/${combinationId}`, {
+                    method: 'DELETE'
+                });
+                
+                if (!response.ok) {
+                    alert('删除组合失败');
+                }
+            } catch (error) {
+                console.log('Error deleting combination:', error);
+                alert('删除组合失败，请检查服务器连接');
+            }
         }
     }
 
     backToMenu() {
         // 使用相对路径确保在不同服务器环境下都能正确跳转
         window.location.href = './index.html';
-    }
-
-    saveData() {
-        localStorage.setItem('combinations', JSON.stringify(this.combinations));
     }
 }
 
